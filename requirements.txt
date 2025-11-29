@@ -1,0 +1,12 @@
+numpy
+pandas
+scikit-learn
+matplotlib
+seaborn
+tensorflow
+torch
+transformers
+streamlit
+python-docx
+requests
+tqdm
