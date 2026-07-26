@@ -99,49 +99,48 @@ fake-job-offer-detection/
 │   ├── fake-job1-final.ipynb      # current training notebook (3-model pipeline)
 │   └── fake-job-detection.ipynb   # earlier version
 │
-├── kernel/                        # versioned Kaggle kernel that ran on GPU
-│   ├── fake-job1.ipynb
-│   └── kernel-metadata.json
-│
-├── output/attempt-2/              # trained model + metrics from the Kaggle run
-│   ├── model/                     # DistilBERT weights (safetensors) + tokenizer
-│   ├── model_metrics.json
-│   └── model_comparison.csv
-│
-├── train.py                       # standalone training script
-├── app.py                         # legacy local Streamlit UI
-├── fake_job_postings.csv          # dataset
+├── train.py                       # training script (writes model/ + model_metrics.json)
+├── app.py                         # local Streamlit UI
 ├── requirements.txt
 └── assets/                        # charts & figures
+
+Created locally, not committed (see Getting Started):
+   fake_job_postings.csv           # dataset — download from Kaggle
+   model/ + model_metrics.json     # produced by train.py (the model is also on the Hub)
 ```
 
 ---
 
 ## Getting Started
 
-### Run the training pipeline
+The live app needs nothing — just open the [demo](https://architath27-jobshield.static.hf.space). To reproduce or retrain the models locally:
+
+**1. Install**
 ```bash
 git clone https://github.com/Architathakur/fake-job-offer-detection.git
 cd fake-job-offer-detection
 pip install -r requirements.txt
+```
 
-# Train all three models (writes the model + metrics locally)
+**2. Get the dataset** — download `fake_job_postings.csv` from the
+[Kaggle dataset](https://www.kaggle.com/datasets/shivamb/real-or-fake-fake-jobposting-prediction)
+and place it in the project root.
+
+**3. Train** — writes the fine-tuned DistilBERT to `model/` and metrics to `model_metrics.json`:
+```bash
 python train.py
 ```
-> Fine-tuning DistilBERT is GPU-intensive — the notebooks in `notebook/` are set up to run on **Kaggle with a GPU** (this is how the deployed model was trained: [Kaggle kernel](https://www.kaggle.com/code/architathakur/fake-job1-autorun)).
+> Fine-tuning DistilBERT is GPU-intensive. The notebooks in `notebook/` are set up to run on **Kaggle with a GPU** — this is how the deployed model was trained ([Kaggle kernel](https://www.kaggle.com/code/architathakur/fake-job1-autorun)).
 
-### Try the app locally
-The live app needs **no setup** — just open the [demo](https://architath27-jobshield.static.hf.space). To run the frontend on your machine:
+**4. Run the local Streamlit app (optional)** — reads the `model/` and `model_metrics.json` from step 3:
+```bash
+streamlit run app.py
+```
+
+**Run the deployed web frontend locally (optional)** — the exact static app that's live; it loads the model from the Hub, so no local training is needed:
 ```bash
 cd deploy/static-space
 python -m http.server 8000   # then open http://localhost:8000
-```
-
-### Legacy Streamlit UI (optional)
-`app.py` is an earlier local Streamlit interface. It expects a trained model in `./model/`:
-```bash
-mkdir -p model && cp output/attempt-2/model/* model/
-streamlit run app.py
 ```
 
 ---
