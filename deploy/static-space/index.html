@@ -1,0 +1,576 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Spot fraudulent job postings. A DistilBERT classifier that runs entirely in your browser — paste a listing and get a real-or-fake verdict.">
+<title>JobShield AI — spot scam job postings</title>
+<style>
+  :root {
+    --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+
+    --bg: #F7F8FB;
+    --surface: #FFFFFF;
+    --surface-2: #EEF1F6;
+    --border: #DCE1EA;
+    --border-strong: #C6CEDB;
+    --ink: #10131A;
+    --ink-2: #454C59;
+    --ink-3: #6B7280;
+
+    --accent: #2F6FED;
+    --accent-strong: #1D4ED8;
+    --accent-soft: #E7F0FF;
+
+    --safe: #0B8A5F;
+    --safe-ink: #076046;
+    --safe-soft: #E3F6EE;
+    --danger: #D92D2D;
+    --danger-ink: #9F1C1C;
+    --danger-soft: #FDECEC;
+    --warn: #A9720A;
+    --warn-soft: #FBF1DC;
+
+    --shadow: 0 1px 2px rgba(16,19,26,.04), 0 8px 28px rgba(16,19,26,.06);
+    --radius: 14px;
+    --radius-sm: 9px;
+    --maxw: 1080px;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0B0E14;
+      --surface: #121722;
+      --surface-2: #1A2130;
+      --border: #263043;
+      --border-strong: #33405A;
+      --ink: #EAF0FA;
+      --ink-2: #A9B4C6;
+      --ink-3: #7A8699;
+
+      --accent: #5B8DEF;
+      --accent-strong: #7AA3F5;
+      --accent-soft: #16233B;
+
+      --safe: #2FBE88;
+      --safe-ink: #4FD6A0;
+      --safe-soft: #0F241E;
+      --danger: #F26D6D;
+      --danger-ink: #F79191;
+      --danger-soft: #2A1518;
+      --warn: #F5C451;
+      --warn-soft: #241C0C;
+
+      --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.35);
+    }
+  }
+  :root[data-theme="light"] {
+    --bg: #F7F8FB; --surface: #FFFFFF; --surface-2: #EEF1F6; --border: #DCE1EA; --border-strong: #C6CEDB;
+    --ink: #10131A; --ink-2: #454C59; --ink-3: #6B7280;
+    --accent: #2F6FED; --accent-strong: #1D4ED8; --accent-soft: #E7F0FF;
+    --safe: #0B8A5F; --safe-ink: #076046; --safe-soft: #E3F6EE;
+    --danger: #D92D2D; --danger-ink: #9F1C1C; --danger-soft: #FDECEC;
+    --warn: #A9720A; --warn-soft: #FBF1DC;
+    --shadow: 0 1px 2px rgba(16,19,26,.04), 0 8px 28px rgba(16,19,26,.06);
+  }
+  :root[data-theme="dark"] {
+    --bg: #0B0E14; --surface: #121722; --surface-2: #1A2130; --border: #263043; --border-strong: #33405A;
+    --ink: #EAF0FA; --ink-2: #A9B4C6; --ink-3: #7A8699;
+    --accent: #5B8DEF; --accent-strong: #7AA3F5; --accent-soft: #16233B;
+    --safe: #2FBE88; --safe-ink: #4FD6A0; --safe-soft: #0F241E;
+    --danger: #F26D6D; --danger-ink: #F79191; --danger-soft: #2A1518;
+    --warn: #F5C451; --warn-soft: #241C0C;
+    --shadow: 0 1px 2px rgba(0,0,0,.3), 0 10px 30px rgba(0,0,0,.35);
+  }
+
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink); font-family: var(--font-sans);
+    -webkit-font-smoothing: antialiased; line-height: 1.55; }
+  .wrap { max-width: var(--maxw); margin: 0 auto; padding: 22px 22px 64px; }
+
+  .eyebrow { font-family: var(--font-mono); font-size: .72rem; letter-spacing: .16em;
+    text-transform: uppercase; color: var(--ink-3); font-weight: 600; }
+
+  /* Top bar */
+  .topbar { display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding-bottom: 20px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  .brand { display: flex; align-items: center; gap: 12px; }
+  .brand .mark { width: 38px; height: 38px; flex: none; color: var(--accent); }
+  .brand .name { font-weight: 800; letter-spacing: -.02em; font-size: 1.06rem; line-height: 1.1; }
+  .brand .sub { font-family: var(--font-mono); font-size: .68rem; color: var(--ink-3);
+    letter-spacing: .04em; text-transform: uppercase; }
+  .status { display: flex; gap: 8px; flex-wrap: wrap; }
+  .chip { font-family: var(--font-mono); font-size: .72rem; padding: 5px 10px; border-radius: 999px;
+    border: 1px solid var(--border); background: var(--surface); color: var(--ink-2);
+    display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--safe); box-shadow: 0 0 0 3px var(--safe-soft); }
+
+  /* Hero */
+  .hero { padding: 30px 0 26px; }
+  .hero h1 { font-size: clamp(1.9rem, 4.2vw, 2.7rem); line-height: 1.05; letter-spacing: -.03em;
+    margin: 12px 0 12px; text-wrap: balance; font-weight: 820; max-width: 18ch; }
+  .hero h1 .hl { color: var(--accent); }
+  .lede { font-size: 1.06rem; color: var(--ink-2); max-width: 60ch; margin: 0; }
+  .stats { display: flex; gap: 10px; margin-top: 22px; flex-wrap: wrap; }
+  .stat { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-sm);
+    padding: 11px 15px; min-width: 128px; box-shadow: var(--shadow); }
+  .stat .k { font-family: var(--font-mono); font-size: 1.32rem; font-weight: 600; letter-spacing: -.02em;
+    font-variant-numeric: tabular-nums; }
+  .stat .l { font-size: .74rem; color: var(--ink-3); margin-top: 2px; }
+  .stat.accent .k { color: var(--accent); }
+
+  /* Operator grid */
+  .grid { display: grid; grid-template-columns: 1.05fr .95fr; gap: 18px; margin-top: 8px; align-items: start; }
+  @media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: var(--shadow); overflow: hidden; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    padding: 14px 18px; border-bottom: 1px solid var(--border); background: var(--surface); }
+  .panel-head .t { font-weight: 700; font-size: .96rem; letter-spacing: -.01em; }
+  .panel-body { padding: 18px; }
+
+  .field-label { display: block; font-size: .82rem; color: var(--ink-2); font-weight: 600; margin-bottom: 8px; }
+  textarea { width: 100%; min-height: 208px; resize: vertical; font-family: var(--font-sans);
+    font-size: .92rem; line-height: 1.5; color: var(--ink); background: var(--surface-2);
+    border: 1px solid var(--border-strong); border-radius: var(--radius-sm); padding: 13px 14px; }
+  textarea::placeholder { color: var(--ink-3); }
+  textarea:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: 0; border-color: var(--accent); }
+
+  .row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+  .examples { margin-top: 12px; }
+  .examples .lbl { font-family: var(--font-mono); font-size: .68rem; text-transform: uppercase;
+    letter-spacing: .12em; color: var(--ink-3); margin-right: 2px; }
+  button { font-family: inherit; cursor: pointer; border: 1px solid var(--border-strong);
+    background: var(--surface); color: var(--ink); border-radius: 999px; padding: 7px 14px;
+    font-size: .82rem; font-weight: 600; transition: transform .05s ease, background .15s ease, border-color .15s ease; }
+  button:hover { border-color: var(--accent); color: var(--accent); }
+  button:active { transform: translateY(1px); }
+  button:focus-visible { outline: 3px solid var(--accent-soft); outline-offset: 1px; }
+  .ex-real::before { content: "✓"; color: var(--safe); margin-right: 6px; font-weight: 800; }
+  .ex-scam::before { content: "!"; color: var(--danger); margin-right: 7px; font-weight: 800; }
+
+  .actions { margin-top: 16px; display: flex; gap: 10px; align-items: center; }
+  .btn-primary { background: var(--accent); border-color: var(--accent); color: #fff; padding: 11px 22px;
+    font-size: .92rem; box-shadow: 0 1px 2px rgba(47,111,237,.35); }
+  .btn-primary:hover { background: var(--accent-strong); border-color: var(--accent-strong); color: #fff; }
+  .btn-ghost { padding: 11px 16px; }
+  .hint { font-size: .78rem; color: var(--ink-3); margin-top: 12px; }
+
+  /* Result panel */
+  .result-body { padding: 18px; min-height: 300px; display: flex; flex-direction: column; }
+  .empty { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    text-align: center; color: var(--ink-3); gap: 14px; padding: 24px 8px; }
+  .empty svg { width: 46px; height: 46px; opacity: .55; }
+  .empty .msg { font-size: .9rem; max-width: 30ch; }
+
+  .scanning { flex: 1; display: flex; flex-direction: column; gap: 16px; justify-content: center; padding: 8px; }
+  .scanline { position: relative; height: 8px; border-radius: 999px; background: var(--surface-2); overflow: hidden; }
+  .scanline::after { content: ""; position: absolute; inset: 0; width: 38%; border-radius: 999px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent); animation: sweep 1s linear infinite; }
+  .scan-label { font-family: var(--font-mono); font-size: .8rem; color: var(--ink-2); text-align: center; }
+  @keyframes sweep { from { transform: translateX(-120%); } to { transform: translateX(340%); } }
+
+  .verdict { flex: 1; display: flex; flex-direction: column; gap: 16px; }
+  .seal { display: flex; align-items: center; gap: 14px; padding: 16px; border-radius: var(--radius);
+    border: 1px solid var(--border); }
+  .seal.fake { background: var(--danger-soft); border-color: color-mix(in srgb, var(--danger) 40%, var(--border)); }
+  .seal.real { background: var(--safe-soft); border-color: color-mix(in srgb, var(--safe) 40%, var(--border)); }
+  .seal .badge { width: 54px; height: 54px; border-radius: 12px; flex: none; display: grid; place-items: center;
+    color: #fff; }
+  .seal.fake .badge { background: var(--danger); }
+  .seal.real .badge { background: var(--safe); }
+  .seal .badge svg { width: 30px; height: 30px; }
+  .seal .verdict-word { font-size: 1.5rem; font-weight: 820; letter-spacing: -.02em; line-height: 1; }
+  .seal.fake .verdict-word { color: var(--danger-ink); }
+  .seal.real .verdict-word { color: var(--safe-ink); }
+  .seal .verdict-sub { font-size: .82rem; color: var(--ink-2); margin-top: 4px; }
+
+  .meter { }
+  .meter-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 6px; }
+  .meter-top .lab { font-family: var(--font-mono); font-size: .7rem; text-transform: uppercase;
+    letter-spacing: .1em; color: var(--ink-3); }
+  .meter-top .val { font-family: var(--font-mono); font-weight: 600; font-variant-numeric: tabular-nums;
+    font-size: 1rem; }
+  .meter.fake .val { color: var(--danger-ink); }
+  .meter.real .val { color: var(--safe-ink); }
+  .track { height: 12px; border-radius: 999px; background: var(--surface-2); overflow: hidden;
+    border: 1px solid var(--border); }
+  .fill { height: 100%; border-radius: 999px; transition: width .6s cubic-bezier(.2,.7,.3,1); }
+  .meter.fake .fill { background: var(--danger); }
+  .meter.real .fill { background: var(--safe); }
+
+  .probs { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .prob { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px 12px; background: var(--surface); }
+  .prob .pl { font-size: .72rem; color: var(--ink-3); font-family: var(--font-mono); text-transform: uppercase; letter-spacing: .08em; }
+  .prob .pv { font-family: var(--font-mono); font-size: 1.18rem; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 2px; }
+  .prob.real .pv { color: var(--safe-ink); }
+  .prob.fake .pv { color: var(--danger-ink); }
+
+  .signals { border-top: 1px dashed var(--border); padding-top: 14px; }
+  .signals .sh { font-family: var(--font-mono); font-size: .7rem; text-transform: uppercase;
+    letter-spacing: .1em; color: var(--ink-3); margin-bottom: 9px; }
+  .sig-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; }
+  .sig-list li { display: flex; gap: 9px; align-items: flex-start; font-size: .86rem; color: var(--ink-2); }
+  .sig-list li .tag { flex: none; margin-top: 1px; width: 16px; height: 16px; border-radius: 5px;
+    display: grid; place-items: center; font-size: .7rem; font-weight: 800; color: #fff; }
+  .sig-list li.bad .tag { background: var(--danger); }
+  .sig-list li.good .tag { background: var(--safe); }
+  .sig-list li .txt b { color: var(--ink); font-weight: 650; }
+
+  .provenance { display: inline-flex; align-items: center; gap: 8px; font-family: var(--font-mono);
+    font-size: .72rem; padding: 6px 11px; border-radius: 999px; align-self: flex-start; }
+  .provenance.model { background: var(--accent-soft); color: var(--accent-strong); }
+  .provenance.heuristic { background: var(--warn-soft); color: var(--warn); }
+
+  /* Model card */
+  .modelcard { margin-top: 40px; }
+  .mc-head { margin-bottom: 18px; }
+  .mc-head h2 { font-size: 1.35rem; letter-spacing: -.02em; margin: 8px 0 8px; font-weight: 780; }
+  .mc-head p { color: var(--ink-2); max-width: 66ch; margin: 0; font-size: .95rem; }
+  .mc-grid { display: grid; grid-template-columns: 1.3fr 1fr; gap: 18px; align-items: start; }
+  @media (max-width: 860px) { .mc-grid { grid-template-columns: 1fr; } }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); }
+  table { border-collapse: collapse; width: 100%; min-width: 420px; }
+  thead th { text-align: left; font-family: var(--font-mono); font-size: .68rem; text-transform: uppercase;
+    letter-spacing: .1em; color: var(--ink-3); font-weight: 600; padding: 13px 16px; border-bottom: 1px solid var(--border); }
+  tbody td { padding: 13px 16px; border-bottom: 1px solid var(--border); font-size: .9rem; }
+  tbody tr:last-child td { border-bottom: none; }
+  td.num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; text-align: right; }
+  tr.winner { background: var(--accent-soft); }
+  tr.winner td { color: var(--ink); }
+  tr.winner .model-name { font-weight: 750; }
+  .pill { font-size: .66rem; font-family: var(--font-mono); text-transform: uppercase; letter-spacing: .08em;
+    padding: 3px 8px; border-radius: 999px; background: var(--accent); color: #fff; margin-left: 8px; vertical-align: middle; }
+  .spec { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+    box-shadow: var(--shadow); padding: 18px; }
+  .spec h3 { margin: 0 0 12px; font-size: .82rem; font-family: var(--font-mono); text-transform: uppercase;
+    letter-spacing: .1em; color: var(--ink-3); font-weight: 600; }
+  .spec dl { margin: 0; display: grid; grid-template-columns: auto 1fr; gap: 9px 14px; }
+  .spec dt { color: var(--ink-3); font-size: .84rem; }
+  .spec dd { margin: 0; text-align: right; font-family: var(--font-mono); font-size: .84rem;
+    font-variant-numeric: tabular-nums; color: var(--ink); }
+
+  /* Footer */
+  footer { margin-top: 40px; padding: 20px; border: 1px dashed var(--border-strong); border-radius: var(--radius);
+    background: var(--surface); display: flex; gap: 16px; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+  footer .fl { display: flex; align-items: center; gap: 12px; }
+  footer .flag { font-family: var(--font-mono); font-size: .7rem; text-transform: uppercase; letter-spacing: .1em;
+    padding: 6px 11px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); white-space: nowrap; }
+  footer .ftxt { font-size: .84rem; color: var(--ink-2); max-width: 52ch; }
+  footer a { color: var(--accent); text-decoration: none; font-weight: 600; }
+  footer a:hover { text-decoration: underline; }
+
+  @media (prefers-reduced-motion: reduce) {
+    .scanline::after { animation: none; }
+    .fill { transition: none; }
+    button { transition: none; }
+  }
+</style>
+</head>
+<body>
+
+<div class="wrap">
+  <div class="topbar">
+    <div class="brand">
+      <svg class="mark" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+        <path d="M12 2.5 4.5 5.6v5.2c0 4.5 3.1 8.2 7.5 9.7 4.4-1.5 7.5-5.2 7.5-9.7V5.6L12 2.5Z"
+          fill="currentColor" opacity=".14"/>
+        <path d="M12 2.5 4.5 5.6v5.2c0 4.5 3.1 8.2 7.5 9.7 4.4-1.5 7.5-5.2 7.5-9.7V5.6L12 2.5Z"
+          stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/>
+        <circle cx="10.8" cy="10.6" r="3.1" stroke="currentColor" stroke-width="1.4"/>
+        <path d="m13.2 13 2.4 2.4" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>
+      </svg>
+      <div>
+        <div class="name">JobShield AI</div>
+        <div class="sub">Trust &amp; Safety · Posting Scanner</div>
+      </div>
+    </div>
+    <div class="status">
+      <span class="chip"><span class="dot" style="background:var(--warn);box-shadow:0 0 0 3px var(--warn-soft)"></span>Initializing…</span>
+      <span class="chip">DistilBERT · in-browser</span>
+    </div>
+  </div>
+
+  <section class="hero">
+    <span class="eyebrow">Fraud detection for job seekers</span>
+    <h1>Know if a job posting is <span class="hl">real</span> before you reply.</h1>
+    <p class="lede">Paste any listing — title, description, requirements, company profile — and the scanner
+      returns a real-or-fake verdict with a calibrated confidence score, powered by a DistilBERT model
+      fine-tuned on nearly eighteen thousand labelled postings.</p>
+    <div class="stats">
+      <div class="stat accent"><div class="k">98.4%</div><div class="l">Test accuracy</div></div>
+      <div class="stat accent"><div class="k">84.0%</div><div class="l">Fraud-class F1</div></div>
+      <div class="stat"><div class="k">0.85</div><div class="l">Recall on real scams</div></div>
+      <div class="stat"><div class="k">17,880</div><div class="l">Postings trained on</div></div>
+    </div>
+  </section>
+
+  <div class="grid">
+    <!-- Input -->
+    <section class="panel">
+      <div class="panel-head"><span class="t">Posting to scan</span>
+        <span class="eyebrow">Input</span></div>
+      <div class="panel-body">
+        <label class="field-label" for="posting">Job posting text</label>
+        <textarea id="posting" placeholder="Paste the full posting here — the more fields you include (title, company profile, description, requirements, benefits), the sharper the verdict."></textarea>
+        <div class="examples">
+          <div class="row">
+            <span class="lbl">Try one</span>
+            <button type="button" class="ex-real" data-ex="real">Legitimate sample</button>
+            <button type="button" class="ex-scam" data-ex="scam">Scam sample</button>
+            <button type="button" class="btn-ghost" id="clearBtn">Clear</button>
+          </div>
+        </div>
+        <div class="actions">
+          <button type="button" class="btn-primary" id="scanBtn">Scan posting</button>
+        </div>
+        <p class="hint">The DistilBERT model runs entirely in your browser — nothing is uploaded. The first scan
+          downloads the model (~65&nbsp;MB) once, then works offline. The keyword check beside the verdict is a
+          separate, informational aid and does not affect the model's score.</p>
+      </div>
+    </section>
+
+    <!-- Result -->
+    <section class="panel">
+      <div class="panel-head"><span class="t">Assessment</span>
+        <span class="eyebrow">Output</span></div>
+      <div class="result-body" id="result">
+        <div class="empty" id="emptyState">
+          <svg viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.5"/>
+            <path d="m16 16 4.5 4.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/>
+          </svg>
+          <div class="msg">Load a sample or paste a posting, then run <b>Scan posting</b> to see the verdict.</div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Model card -->
+  <section class="modelcard">
+    <div class="mc-head">
+      <span class="eyebrow">How it decides</span>
+      <h2>The model behind the verdict</h2>
+      <p>Three approaches were trained and compared on the same held-out test set. The fine-tuned transformer
+        is deployed because it catches the most fraud without flooding real postings with false alarms —
+        the metric that matters when a missed scam reaches a job seeker.</p>
+    </div>
+    <div class="mc-grid">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr><th>Model</th><th style="text-align:right">Accuracy</th><th style="text-align:right">F1 (fraud)</th><th style="text-align:right">Recall</th></tr>
+          </thead>
+          <tbody>
+            <tr><td class="model-name">Logistic Regression <span style="color:var(--ink-3);font-size:.8rem">TF-IDF</span></td><td class="num">97.23%</td><td class="num">60.56%</td><td class="num">0.44</td></tr>
+            <tr><td class="model-name">LSTM</td><td class="num">96.92%</td><td class="num">55.65%</td><td class="num">0.40</td></tr>
+            <tr class="winner"><td class="model-name">DistilBERT <span class="pill">Deployed</span></td><td class="num">98.43%</td><td class="num">84.00%</td><td class="num">0.85</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="spec">
+        <h3>Training configuration</h3>
+        <dl>
+          <dt>Base model</dt><dd>distilbert-base-uncased</dd>
+          <dt>Max length</dt><dd>256 tokens</dd>
+          <dt>Epochs</dt><dd>5 · best F1</dd>
+          <dt>Batch size</dt><dd>16</dd>
+          <dt>Learning rate</dt><dd>2e-5</dd>
+          <dt>Class handling</dt><dd>weighted loss</dd>
+          <dt>Hardware</dt><dd>2× Tesla T4</dd>
+          <dt>Fraud rate</dt><dd>4.84%</dd>
+        </dl>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="fl">
+      <span class="flag">Live · DistilBERT</span>
+      <span class="ftxt">Fine-tuned on the Real / Fake Job Posting dataset and trained on
+        <a href="https://www.kaggle.com/code/architathakur/fake-job1-autorun" target="_blank" rel="noopener">Kaggle</a>.
+        Predictions are guidance, not a guarantee — always verify a suspicious posting independently.</span>
+    </div>
+  </footer>
+</div>
+
+<script type="module">
+  import { pipeline, env } from 'https://cdn.jsdelivr.net/npm/@xenova/transformers@2.17.2';
+
+  env.allowLocalModels = false;              // fetch weights from the Hugging Face Hub
+  env.backends.onnx.wasm.numThreads = 1;     // consistent across browsers
+
+  const MODEL_ID = 'Architath27/jobshield-distilbert';
+
+  const EX = {
+    real: "Software Engineer, Backend. We are hiring a backend engineer to build APIs and services for our product platform. Responsibilities include designing reliable services, writing tests, participating in code reviews, and collaborating with product managers. Requirements: 3+ years Python or Java experience, SQL knowledge, cloud deployment experience, and strong communication skills. Full-time role with standard benefits, interview process, and equal opportunity employment policy.",
+    scam: "Urgent work from home job offer. No interview required. Earn $5000 weekly by processing company payments from your bank account. You must send a refundable training fee today by wire transfer or gift cards to receive your employment documents. No experience needed, immediate start, provide passport, SSN, bank login details, and contact our hiring manager on Telegram only."
+  };
+
+  const ta = document.getElementById('posting');
+  const result = document.getElementById('result');
+  const scanBtn = document.getElementById('scanBtn');
+  const chip = document.querySelector('.status .chip');
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  document.querySelectorAll('[data-ex]').forEach(function (b) {
+    b.addEventListener('click', function () { ta.value = EX[b.getAttribute('data-ex')]; ta.focus(); });
+  });
+  document.getElementById('clearBtn').addEventListener('click', function () { ta.value = ''; ta.focus(); });
+
+  // Informational keyword check shown ALONGSIDE the model verdict — never affects the score.
+  const BAD = [
+    [/wire transfer|western union|moneygram/i, "Requests payment by untraceable wire transfer"],
+    [/gift ?cards?/i, "Asks for payment in gift cards"],
+    [/\b(ssn|social security)\b|passport|bank login|bank account details/i, "Asks for sensitive personal or banking details"],
+    [/training fee|registration fee|processing fee|refundable fee|upfront (payment|fee)/i, "Charges an upfront fee to start work"],
+    [/no interview|no experience needed|immediate start/i, "Skips interviews and screening"],
+    [/telegram|whatsapp only|text me on/i, "Moves hiring to an off-platform chat app"],
+    [/\$\s?\d{3,}[^.]{0,20}(weekly|daily|per week|a week)/i, "Promises implausibly high quick pay"],
+    [/urgent|act now|limited slots|apply today/i, "Uses urgency pressure"]
+  ];
+  const pct = function (x) { return (x * 100).toFixed(2) + '%'; };
+  function keywordCheck(text) { const h = []; BAD.forEach(function (r) { if (r[0].test(text)) h.push(r[1]); }); return h; }
+
+  // ---- status chip states ----
+  function setChip(html) { if (chip) chip.innerHTML = html; }
+  function chipLoading(p) { setChip('<span class="dot" style="background:var(--warn);box-shadow:0 0 0 3px var(--warn-soft)"></span>Loading model ' + p + '%'); }
+  function chipReady() { setChip('<span class="dot"></span>Model ready'); }
+  function chipFailed() { setChip('<span class="dot" style="background:var(--danger);box-shadow:0 0 0 3px var(--danger-soft)"></span>Model failed'); }
+
+  // ---- model load (once, cached in the browser afterwards) ----
+  let classifier = null, loadPromise = null, lastPct = -1;
+  function onProgress(e) {
+    if (e && e.status === 'progress' && e.total) {
+      const p = Math.round((e.loaded / e.total) * 100);
+      if (p !== lastPct) { lastPct = p; chipLoading(p); }
+    }
+  }
+  function ensureModel() {
+    if (classifier) return Promise.resolve(classifier);
+    if (!loadPromise) {
+      chipLoading(0);
+      loadPromise = pipeline('text-classification', MODEL_ID, { quantized: true, progress_callback: onProgress })
+        .then(function (c) { classifier = c; chipReady(); return c; })
+        .catch(function (err) { chipFailed(); loadPromise = null; throw err; });
+    }
+    return loadPromise;
+  }
+
+  // ---- text cleaning: identical order to the training-time clean_text ----
+  function stripHtml(s) {
+    try { return new DOMParser().parseFromString(String(s), 'text/html').body.textContent || ''; }
+    catch (e) { return String(s); }
+  }
+  function cleanText(t) {
+    if (t == null) return '';
+    t = stripHtml(t);
+    t = t.replace(/http\S+|www\S+/g, '');
+    t = t.replace(/<[^>]+>/g, '');
+    t = t.toLowerCase();
+    return t.replace(/\s+/g, ' ').trim();
+  }
+
+  function render(data, text) {
+    const real = data.real_probability, fake = data.fake_probability;
+    const isFake = data.label === 'FAKE';
+    const conf = data.confidence;
+    const word = data.label;
+    const sub = isFake
+      ? 'This posting shows patterns consistent with fraudulent listings.'
+      : 'This posting reads as a genuine opening.';
+    const cls = isFake ? 'fake' : 'real';
+
+    const badgeIcon = isFake
+      ? '<svg viewBox="0 0 24 24" fill="none"><path d="M12 8v5" stroke="#fff" stroke-width="2.2" stroke-linecap="round"/><circle cx="12" cy="16.5" r="1.2" fill="#fff"/><path d="M12 3 2.5 20h19L12 3Z" stroke="#fff" stroke-width="1.8" stroke-linejoin="round"/></svg>'
+      : '<svg viewBox="0 0 24 24" fill="none"><path d="m5 12.5 4.5 4.5L19 7.5" stroke="#fff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+
+    const prov = '<span class="provenance model">● DistilBERT · in your browser</span>';
+
+    const hits = keywordCheck(text);
+    let items = '';
+    if (hits.length) {
+      hits.forEach(function (s) { items += '<li class="bad"><span class="tag">!</span><span class="txt">' + s + '</span></li>'; });
+    } else {
+      items = '<li class="good"><span class="tag">✓</span><span class="txt">No common scam phrases flagged.</span></li>';
+    }
+    const signalsHtml = '<div class="signals"><div class="sh">Independent keyword check · not part of the model score</div>' +
+      '<ul class="sig-list">' + items + '</ul></div>';
+
+    result.innerHTML =
+      '<div class="verdict">' +
+        prov +
+        '<div class="seal ' + cls + '">' +
+          '<div class="badge">' + badgeIcon + '</div>' +
+          '<div><div class="verdict-word">' + word + '</div><div class="verdict-sub">' + sub + '</div></div>' +
+        '</div>' +
+        '<div class="meter ' + cls + '">' +
+          '<div class="meter-top"><span class="lab">' + (isFake ? 'Fraud probability' : 'Legitimacy') + '</span>' +
+            '<span class="val">' + pct(conf) + '</span></div>' +
+          '<div class="track"><div class="fill" style="width:0%"></div></div>' +
+        '</div>' +
+        '<div class="probs">' +
+          '<div class="prob real"><div class="pl">Real</div><div class="pv">' + pct(real) + '</div></div>' +
+          '<div class="prob fake"><div class="pl">Fake</div><div class="pv">' + pct(fake) + '</div></div>' +
+        '</div>' +
+        signalsHtml +
+      '</div>';
+
+    const fill = result.querySelector('.fill');
+    void fill.offsetWidth;                                   // commit the 0% start synchronously,
+    fill.style.width = (conf * 100).toFixed(1) + '%';        // then the CSS transition animates to target
+  }
+
+  function renderError(message) {
+    result.innerHTML =
+      '<div class="empty"><div class="msg" style="color:var(--danger-ink)">' +
+        '<b>Could not run the model.</b><br>' + (message || 'The model failed to load.') +
+        '<br><span style="color:var(--ink-3);font-size:.85em">Check your connection and try again — the model downloads once, then runs offline.</span>' +
+      '</div></div>';
+  }
+
+  function scanningView() {
+    const first = !classifier;
+    const head = first ? 'Loading model…' : 'Analysing posting…';
+    const sub = first
+      ? 'first run downloads ~65&nbsp;MB · then it runs offline'
+      : 'tokenising · 256 max length · classifier head';
+    result.innerHTML =
+      '<div class="scanning"><div class="scan-label">' + head + '</div>' +
+      '<div class="scanline"></div>' +
+      '<div class="scan-label" style="color:var(--ink-3);font-size:.72rem">' + sub + '</div></div>';
+  }
+
+  async function scan() {
+    const text = ta.value.trim();
+    if (!text) {
+      result.innerHTML = '<div class="empty"><div class="msg" style="color:var(--danger-ink)">Add a posting first — paste text or load one of the samples.</div></div>';
+      return;
+    }
+    scanningView();
+    try {
+      const started = performance.now();
+      const model = await ensureModel();
+      const out = await model(cleanText(text), { topk: 2 });
+      const rows = Array.isArray(out) ? out : [out];
+      let real = 0, fake = 0;
+      rows.forEach(function (o) {
+        const lab = String(o.label).toUpperCase();
+        if (lab === 'FAKE' || /1$/.test(lab)) fake = o.score;
+        else real = o.score;
+      });
+      const isFake = fake >= real;
+      const elapsed = performance.now() - started;
+      if (!reduce && elapsed < 480) await new Promise(function (r) { setTimeout(r, 480 - elapsed); });
+      render({ label: isFake ? 'FAKE' : 'REAL', real_probability: real, fake_probability: fake, confidence: isFake ? fake : real }, text);
+    } catch (e) {
+      renderError(e && e.message);
+    }
+  }
+
+  scanBtn.addEventListener('click', scan);
+  // Warm the model up as soon as the page loads so the first scan is instant.
+  ensureModel().catch(function () { /* surfaced via the status chip */ });
+</script>
+</body>
+</html>
