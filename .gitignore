@@ -1,25 +1,40 @@
-# Python
+# ── Python ──
 __pycache__/
-*.pyc
+*.py[cod]
 
-# Jupyter
+# ── Jupyter ──
 .ipynb_checkpoints/
 
-# Model files
-model/pytorch_model.bin
-model/tf_model.h5
-
-# Environment
+# ── Virtual environments ──
 .env
 .venv/
+venv*/
 env/
-venv/
 
-# Streamlit
+# ── Model weights & exports (hosted on the Hugging Face Hub — kept out of git) ──
+*.safetensors
+*.onnx
+*.bin
+*.pt
+*.pth
+*.h5
+*.ckpt
+*.zip
+model/
+deploy/onnx_export/
+
+# ── Dataset (download it from Kaggle) ──
+fake_job_postings.csv
+
+# ── Nested Kaggle kernel working copy (has its own .git) ──
+kernel/
+
+# ── Streamlit ──
 .streamlit/
 
-# OS files
+# ── OS / editor cruft ──
 .DS_Store
-
-# Cache
 *.cache
+
+# ── Local scratch / previews ──
+_readme_preview.html
